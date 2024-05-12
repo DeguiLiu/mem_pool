@@ -10,8 +10,12 @@
 |MemMapMemAllocator| 内存映射方式申请共享内存|
 
 MemPool 使用 MemPoolDelegate 来获取一块大的内存，然后使用 MemPoolManager 对这块内存进行关系。
+
 1、DefaultMemAllocator模块使用C++的STL的std::list<std::vector<int8_t>>申请内存；
 原因：符合Misra规范，Misra C和C++都不支持直接使用malloc/new申请内存
+
 2、MemAllocDelegate支持两种内存申请方式的对象，DefaultMemAllocator和MemMapMemAllocator；
-3、/dev/mem: /dev/mem是系统物理内存的映像文件；
+
+3、
+/dev/mem: /dev/mem是系统物理内存的映像文件；
 /dev/zero: 在类UNIX 操作系统中, /dev/zero 是一个特殊的文件，当你读它的时候，它会提供无限的空字符(NULL, ASCII NUL, 0x00)。
