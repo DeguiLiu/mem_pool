@@ -1,21 +1,95 @@
-## 概述
-定义内存管理的相关行为。使用了预分配的管理，先分配一块足够大的内存，然后需要时再从这块内存中进行分配。
-## 类之间的关系
-| 模块名 | 功能 |
-|--|--|
-|MemPool  | 内存池模块入口，提供常用的模块间交互需要的数据内存池管理 |
-|MemAllocDelegate| 用于内存池中的统一对整块系统内存的申请和释放，有Mem和Default两种申请方式 |
-|MemPoolManager| 对由MemMapMemAllocator申请到的整块大内存，进行小颗粒度的精准分配和释放（这里的申请和释放不是针对系统资源，而是针对内存池中的大块内存而言） |
-|DefaultMemAllocator| 默认的内存申请方式。使用是std::list<std::vector<int8_t>>申请和管理。 |
-|MemMapMemAllocator| 内存映射方式申请共享内存|
+# mem_pool
 
-MemPool 使用 MemPoolDelegate 来获取一块大的内存，然后使用 MemPoolManager 对这块内存进行关系。
+[![CI](https://github.com/DeguiLiu/mem_pool/actions/workflows/ci.yml/badge.svg)](https://github.com/DeguiLiu/mem_pool/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-1、DefaultMemAllocator模块使用C++的STL的std::list<std::vector<int8_t>>申请内存；
-原因：符合Misra规范，Misra C和C++都不支持直接使用malloc/new申请内存
+Header-only C++14 memory pool library with compile-time sized blocks, O(1) allocation, and zero heap allocation.
 
-2、MemAllocDelegate支持两种内存申请方式的对象，DefaultMemAllocator和MemMapMemAllocator；
+## Features
 
-3、
-/dev/mem: /dev/mem是系统物理内存的映像文件；
-/dev/zero: 在类UNIX 操作系统中, /dev/zero 是一个特殊的文件，当你读它的时候，它会提供无限的空字符(NULL, ASCII NUL, 0x00)。
+- **O(1) alloc/free** via embedded free list
+- **Zero heap allocation** -- all storage inline
+- **Thread-safe** via `std::mutex`
+- **Header-only** -- single `#include`
+- **Compile-time sized** -- no runtime growth
+- **`-fno-exceptions -fno-rtti`** compatible
+- **Pointer validation** with `OwnsPointer()`
+- **Type-safe** `ObjectPool<T>` with placement new
+
+## Quick Start
+
+```cpp
+#include <mp/mem_pool.hpp>
+
+// Fixed-size raw block pool
+mp::FixedPool<64, 1024> pool;  // 1024 blocks of 64 bytes
+
+void* p = pool.Allocate();     // O(1)
+pool.Free(p);                  // O(1)
+
+// Type-safe object pool
+struct Sensor { uint32_t id; float value; };
+mp::ObjectPool<Sensor, 128> sensors;
+
+Sensor* s = sensors.Create(1, 25.5f);  // placement new
+sensors.Destroy(s);                     // ~Sensor() + free
+```
+
+## API Reference
+
+### FixedPool<BlockSize, MaxBlocks>
+
+| Method                | Description                           | Complexity |
+|-----------------------|---------------------------------------|------------|
+| `Allocate()`          | Allocate a block, nullptr if full     | O(1)       |
+| `Free(ptr)`           | Return block to pool                  | O(1)       |
+| `OwnsPointer(ptr)`    | Check if pointer belongs to pool      | O(1)       |
+| `FreeCount()`         | Number of available blocks            | O(1)       |
+| `UsedCount()`         | Number of allocated blocks            | O(1)       |
+| `Capacity()`          | Total pool capacity (constexpr)       | O(1)       |
+| `DumpState(label)`    | Print pool state to stdout            | O(1)       |
+
+### ObjectPool<T, MaxObjects>
+
+| Method                | Description                           | Complexity |
+|-----------------------|---------------------------------------|------------|
+| `Create(args...)`     | Construct T in pool, nullptr if full  | O(1)       |
+| `Destroy(obj)`        | Destruct T and return to pool         | O(1)       |
+| `OwnsPointer(obj)`    | Check if pointer belongs to pool      | O(1)       |
+
+## Build
+
+```bash
+mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release -DMP_BUILD_TESTS=ON -DMP_BUILD_EXAMPLES=ON
+cmake --build . -j
+ctest --output-on-failure
+```
+
+### Build Options
+
+| Option             | Default | Description        |
+|--------------------|---------|-------------------|
+| `MP_BUILD_TESTS`   | ON      | Build test suite  |
+| `MP_BUILD_EXAMPLES`| ON      | Build examples    |
+
+### Run Benchmark
+
+```bash
+./examples/mp_benchmark
+```
+
+## Requirements
+
+- CMake 3.14+
+- C++14 compiler (GCC 7+ / Clang 6+)
+
+## Documentation
+
+- [Design Document (Chinese)](docs/design_zh.md)
+- [Benchmark Report](docs/benchmark_report.md)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
